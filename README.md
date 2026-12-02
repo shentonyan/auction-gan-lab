@@ -17,7 +17,9 @@ GitHub Pages 部署完成后：<https://shentonyan.github.io/auction-gan-lab/>
 
 ## 本地运行
 
-这是一个静态网站，不需要安装构建工具。直接打开 `index.html` 即可；也可以用任意静态 HTTP 服务托管当前目录。TensorFlow.js 从 jsDelivr 加载，首次运行需要联网。
+这是一个静态网站，不需要安装构建工具。直接打开 `index.html` 即可；也可以用任意静态 HTTP 服务托管当前目录。训练需要成功加载 jsDelivr 上的 TensorFlow.js。
+
+如果页面刚打开就显示「可视化预览」，说明 TensorFlow.js 未加载或模型初始化失败。图例中的「生成样本」此时也是市场模拟器重新抽出的样本，不是 cGAN 的输出。请检查网络并刷新，看到「模型就绪」后再开始训练。
 
 ## 模型与演示边界
 
