@@ -69,7 +69,7 @@
           <div class="metric-legend"><span><i class="legend-square d-square"></i>判别器</span><span><i class="legend-square g-square"></i>生成器</span></div>
           <div class="chart-wrap loss-wrap"><canvas id="lossChart" aria-label="生成器和判别器损失曲线"></canvas></div>
           <div class="loss-values"><div><span>判别器损失</span><strong id="dLoss">—</strong></div><div><span>生成器损失</span><strong id="gLoss">—</strong></div><div><span>拟合状态</span><strong id="quality" class="training-quality">待训练</strong></div></div>
-          <div class="eval-block"><div class="eval-title">拍卖清算表现 <small>按组生成 n 人拍卖</small></div><div class="eval-metric"><span>平均成交价</span><div><b id="realRevenue">—</b><i>→</i><b id="fakeRevenue">—</b></div></div><div class="eval-metric"><span>配置效率</span><div><b id="realEfficiency">—</b><i>→</i><b id="fakeEfficiency">—</b></div></div><div class="eval-legend"><span class="legend-dot real-dot"></span>市场 <span class="legend-dot generated-dot"></span>生成</div></div>
+          <div class="eval-block"><div class="eval-title">拍卖清算表现 <small>按组生成 n 人拍卖</small></div><div class="eval-metric"><span>平均成交价</span><div><b id="realRevenue">—</b><i>→</i><b id="fakeRevenue">—</b></div></div><div class="eval-metric"><span>配置效率</span><div><b id="realEfficiency">—</b><i>→</i><b id="fakeEfficiency">—</b></div></div><div class="eval-legend"><span class="legend-dot real-dot"></span>市场 <span class="legend-dot generated-dot"></span>生成</div><div class="export-row"><button class="export-button" id="exportCsv" type="button" title="导出当前模拟市场与生成样本（CSV）">导出数据 CSV<span aria-hidden="true">↓</span></button></div></div>
           <div class="insight-card"><span>本轮观察</span><p id="insightText">开始训练后，这里会显示生成分布与模拟市场的差异。</p></div>
         </section>
       </section>

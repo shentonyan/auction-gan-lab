@@ -1,6 +1,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const palette = { coral: '#16976d', mint: '#a767b5', discriminator: '#6799c5', grid: '#edf0ee', text: '#8d989d', ink: '#68757b' };
+  const marketLabels = { uniform: '均匀估值', bimodal: '双峰估值', skewed: '偏态估值' };
   const els = {
     bidders: $('bidders'), biddersValue: $('biddersValue'), noise: $('noise'), noiseValue: $('noiseValue'), market: $('market'),
     ruleNote: $('ruleNote'), epoch: $('epochCount'), state: $('trainingState'), progress: $('progressBar'), dLoss: $('dLoss'), gLoss: $('gLoss'), quality: $('quality'),
@@ -234,6 +235,34 @@
     }
     return { revenue: count ? revenue / count : 0, efficiency: count ? efficient / count : 0 };
   }
+  function csvCell(value) {
+    const text = String(value === undefined || value === null ? '' : value);
+    return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  }
+  function exportSamples() {
+    if (!real.length) { showToast('模拟市场尚未生成，请稍候再试'); return; }
+    const c = condition(), market = evaluate(real), fake = evaluate(generated);
+    const last = (arr) => (arr.length ? arr[arr.length - 1].toFixed(4) : '—');
+    const rows = [
+      ['# BidLab 数据导出'], ['# 导出时间', new Date().toISOString()],
+      ['# 拍卖机制', c.rule ? '第二价格' : '第一价格'], ['# 估值市场', marketLabels[els.market.value] || els.market.value],
+      ['# 竞买人数', c.n], ['# 报价噪声', els.noise.value], ['# 训练迭代', epoch],
+      ['# 判别器损失', last(lossesD)], ['# 生成器损失', last(lossesG)],
+      ['# 平均成交价 · 市场', market.revenue.toFixed(4)], ['# 平均成交价 · 生成', fake.revenue.toFixed(4)],
+      ['# 配置效率 · 市场', `${(market.efficiency * 100).toFixed(2)}%`], ['# 配置效率 · 生成', `${(fake.efficiency * 100).toFixed(2)}%`],
+      [], ['来源', '序号', '估值', '报价', '折扣率']
+    ];
+    const push = (source, arr) => arr.forEach((s, i) => rows.push([source, i + 1, s.value.toFixed(6), s.bid.toFixed(6), s.ratio.toFixed(6)]));
+    push('market', real); push('generated', generated);
+    const csv = `\ufeff${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url; link.download = `bidlab-${stamp}.csv`;
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`已导出 ${real.length + generated.length} 条样本`);
+  }
   function updateMetrics() {
     const a = evaluate(real), b = evaluate(generated);
     $('realRevenue').textContent = a.revenue.toFixed(3); $('fakeRevenue').textContent = b.revenue.toFixed(3);
@@ -301,6 +330,7 @@
   }));
   [els.bidders, els.noise, els.market].forEach((input) => input.addEventListener('input', scheduleReset));
   $('resetData').addEventListener('click', () => { scheduleReset(); });
+  $('exportCsv').addEventListener('click', exportSamples);
   els.train.addEventListener('click', startLoop);
   els.step.addEventListener('click', singleStep);
   els.stop.addEventListener('click', () => { running = false; loopId += 1; els.train.disabled = false; els.train.title = '继续训练'; els.state.textContent = '训练已暂停'; });
