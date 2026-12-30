@@ -9,6 +9,8 @@
   };
   let rule = 'first', generator, discriminator, combined, discriminatorOptimizer, generatorOptimizer, real = [], generated = [], lossesD = [], lossesG = [], epoch = 0;
   let running = false, trainingNow = false, toastTimer, refreshTimer, loopId = 0;
+  let canTrain = false;
+  let sampleEpoch = 0;
   let decisionSurface = null, generatorManifold = null;
 
   function gaussian() { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
@@ -77,7 +79,7 @@
     return samples.map((s) => [s.value, s.ratio, c.rule, (c.n - 2) / 18]);
   }
   function getGenerated(count = 256) {
-    if (!generator) return Array.from({ length: count }, () => ({ value: Math.random(), ratio: Math.random(), bid: Math.random() }));
+    if (!generator) return [];
     const tf = window.tf;
     const input = tf.tensor2d(genConditions(count));
     const output = generator.predict(input);
@@ -85,6 +87,12 @@
     const samples = Array.from({ length: count }, (_, i) => ({ value: values[i * 2], ratio: values[i * 2 + 1] * 1.05, bid: values[i * 2] * values[i * 2 + 1] * 1.05 }));
     input.dispose(); output.dispose();
     return samples;
+  }
+  function refreshGenerated() {
+    // Continuous training redraws every fourth epoch. Keep the snapshot's
+    // own iteration for exports taken between redraws.
+    generated = getGenerated(256);
+    sampleEpoch = epoch;
   }
   function scalar(x) { if (Array.isArray(x)) return scalar(x[0]); if (x && typeof x.dataSync === 'function') { const v = x.dataSync()[0]; x.dispose(); return v; } return Number(x); }
   async function trainOne() {
@@ -241,15 +249,18 @@
   }
   function exportSamples() {
     if (!real.length) { showToast('模拟市场尚未生成，请稍候再试'); return; }
-    const c = condition(), market = evaluate(real), fake = evaluate(generated);
+    const c = condition(), market = evaluate(real), fake = generated.length ? evaluate(generated) : null;
     const last = (arr) => (arr.length ? arr[arr.length - 1].toFixed(4) : '—');
     const rows = [
-      ['# BidLab 数据导出'], ['# 导出时间', new Date().toISOString()],
+      // Keep existing metadata positions and the line-15 header for skiprows=14 readers.
+      ['# BidLab 数据导出', '# 样本状态', !fake ? '仅模拟市场' : sampleEpoch ? '已训练' : '模型未训练',
+       '# 生成样本迭代', fake ? sampleEpoch : '—'],
+      ['# 导出时间', new Date().toISOString()],
       ['# 拍卖机制', c.rule ? '第二价格' : '第一价格'], ['# 估值市场', marketLabels[els.market.value] || els.market.value],
       ['# 竞买人数', c.n], ['# 报价噪声', els.noise.value], ['# 训练迭代', epoch],
       ['# 判别器损失', last(lossesD)], ['# 生成器损失', last(lossesG)],
-      ['# 平均成交价 · 市场', market.revenue.toFixed(4)], ['# 平均成交价 · 生成', fake.revenue.toFixed(4)],
-      ['# 配置效率 · 市场', `${(market.efficiency * 100).toFixed(2)}%`], ['# 配置效率 · 生成', `${(fake.efficiency * 100).toFixed(2)}%`],
+      ['# 平均成交价 · 市场', market.revenue.toFixed(4)], ['# 平均成交价 · 生成', fake ? fake.revenue.toFixed(4) : '—'],
+      ['# 配置效率 · 市场', `${(market.efficiency * 100).toFixed(2)}%`], ['# 配置效率 · 生成', fake ? `${(fake.efficiency * 100).toFixed(2)}%` : '—'],
       [], ['来源', '序号', '估值', '报价', '折扣率']
     ];
     const push = (source, arr) => arr.forEach((s, i) => rows.push([source, i + 1, s.value.toFixed(6), s.bid.toFixed(6), s.ratio.toFixed(6)]));
@@ -264,12 +275,22 @@
     showToast(`已导出 ${real.length + generated.length} 条样本`);
   }
   function updateMetrics() {
-    const a = evaluate(real), b = evaluate(generated);
-    $('realRevenue').textContent = a.revenue.toFixed(3); $('fakeRevenue').textContent = b.revenue.toFixed(3);
-    $('realEfficiency').textContent = `${Math.round(a.efficiency * 100)}%`; $('fakeEfficiency').textContent = `${Math.round(b.efficiency * 100)}%`;
-    const h1 = histogram(real), h2 = histogram(generated), gap = h1.reduce((s, x, i) => s + Math.abs(x - h2[i]), 0) / 2;
+    const a = evaluate(real);
+    $('realRevenue').textContent = a.revenue.toFixed(3);
+    $('realEfficiency').textContent = `${Math.round(a.efficiency * 100)}%`;
     const quality = $('quality'), insight = $('insightText');
-    if (epoch < 10) { quality.textContent = '学习中'; insight.textContent = '生成器正在探索估值与报价之间的关系。继续训练，观察两组分布逐步靠近。'; }
+    if (!generated.length) {
+      $('fakeRevenue').textContent = $('fakeEfficiency').textContent = '—';
+      quality.textContent = '不可用';
+      insight.textContent = '模型未加载。仍可调整拍卖参数，查看和导出模拟市场样本。联网刷新后可重试训练。';
+      return;
+    }
+    const b = evaluate(generated);
+    $('fakeRevenue').textContent = b.revenue.toFixed(3);
+    $('fakeEfficiency').textContent = `${Math.round(b.efficiency * 100)}%`;
+    const h1 = histogram(real), h2 = histogram(generated), gap = h1.reduce((s, x, i) => s + Math.abs(x - h2[i]), 0) / 2;
+    if (!sampleEpoch) { quality.textContent = '待训练'; insight.textContent = '紫色样本来自尚未训练的生成器。开始训练后，可以比较两组分布。'; }
+    else if (epoch < 10) { quality.textContent = '学习中'; insight.textContent = '生成器正在探索估值与报价之间的关系。继续训练，观察两组分布逐步靠近。'; }
     else if (gap < .18) { quality.textContent = '分布接近'; insight.textContent = '生成样本的折扣率分布已接近模拟市场。成交价和配置效率仍会受抽样波动影响。'; }
     else { quality.textContent = '持续拟合'; insight.textContent = '生成样本仍与市场分布存在差异。试着增加迭代，或调整竞买人数与报价噪声。'; }
   }
@@ -281,11 +302,30 @@
     const n = Number(els.noise.value); els.noiseValue.textContent = n < 8 ? '低' : n < 25 ? '中等' : '高';
     [els.bidders, els.noise].forEach((input) => { const pct = (Number(input.value) - Number(input.min)) / (Number(input.max) - Number(input.min)) * 100; input.style.background = `linear-gradient(90deg,${palette.coral} ${pct}%,#e8e9e8 ${pct}%)`; });
   }
+  function lockControls(pending) {
+    els.train.disabled = els.step.disabled = els.stop.disabled = pending || !canTrain;
+    $('exportCsv').disabled = pending;
+  }
   function reset() {
-    running = false; els.train.disabled = false; els.train.innerHTML = '<span class="play-icon">▶</span><span class="run-label">训练</span>'; els.train.title = '开始训练';
+    running = false;
     epoch = 0; lossesD = []; lossesG = []; decisionSurface = null; generatorManifold = null; $('trainingError').hidden = true; els.epoch.textContent = '0000'; els.dLoss.textContent = '—'; els.gLoss.textContent = '—'; els.state.textContent = '等待开始'; els.progress.style.width = '0%';
-    real = sampleMarket(256); generated = getGenerated(256); $('sampleCount').textContent = '256';
-    if (discriminator) { refreshDecisionSurface(); refreshGeneratorManifold(); }
+    real = sampleMarket(256); generated = []; sampleEpoch = 0; $('sampleCount').textContent = String(real.length);
+    if (canTrain) {
+      try {
+        if (!initModel()) throw new Error('模型库不可用');
+        refreshDecisionSurface(); refreshGeneratorManifold();
+        refreshGenerated();
+      } catch (err) {
+        console.error(err);
+        canTrain = false;
+        decisionSurface = generatorManifold = null;
+      }
+    }
+    els.state.textContent = canTrain ? '模型就绪' : '仅模拟市场';
+    els.train.title = canTrain ? '开始训练' : '模型不可用';
+    $('exportCsv').title = canTrain ? '导出当前模拟市场与生成样本（CSV）' : '仅导出模拟市场（CSV）';
+    document.body.classList.toggle('market-only', !canTrain);
+    lockControls(false);
     render();
   }
   async function startLoop() {
@@ -298,7 +338,7 @@
         const ok = await trainOne(); if (!running || thisLoop !== loopId) return;
         if (!ok) { setTimeout(loop, 80); return; }
         els.epoch.textContent = String(epoch).padStart(4, '0'); els.dLoss.textContent = lossesD.at(-1).toFixed(3); els.gLoss.textContent = lossesG.at(-1).toFixed(3); els.progress.style.width = `${Math.min(100, epoch / 2)}%`;
-        if (epoch % 4 === 0) { generated = getGenerated(256); }
+        if (epoch % 4 === 0) refreshGenerated();
         if (epoch % 8 === 0 || !decisionSurface) { refreshDecisionSurface(); refreshGeneratorManifold(); }
         if (epoch % 4 === 0) render();
         setTimeout(loop, 35);
@@ -312,7 +352,7 @@
     els.state.textContent = '单步训练中';
     try {
       await trainOne(); els.epoch.textContent = String(epoch).padStart(4, '0'); els.dLoss.textContent = lossesD.at(-1).toFixed(3); els.gLoss.textContent = lossesG.at(-1).toFixed(3); els.progress.style.width = `${Math.min(100, epoch / 2)}%`;
-      generated = getGenerated(256); refreshDecisionSurface(); refreshGeneratorManifold(); render(); els.state.textContent = '单步完成';
+      refreshGenerated(); refreshDecisionSurface(); refreshGeneratorManifold(); render(); els.state.textContent = '单步完成';
     } catch (err) { reportTrainingError(err); }
   }
   function reportTrainingError(err) {
@@ -322,7 +362,16 @@
     $('trainingError').textContent = `训练中断：${detail}`; $('trainingError').hidden = false;
     console.error('BidLab training interrupted:', err); showToast(`训练已暂停：${detail.slice(0, 130)}`);
   }
-  function scheduleReset() { clearTimeout(refreshTimer); running = false; loopId += 1; updateSliders(); const apply = () => { if (trainingNow) { refreshTimer = setTimeout(apply, 70); return; } initModel(); reset(); showToast('市场参数已更新，模型已重置'); }; refreshTimer = setTimeout(apply, 180); }
+  function scheduleReset() {
+    clearTimeout(refreshTimer); running = false; loopId += 1; updateSliders();
+    // The displayed samples still belong to the preceding parameter set.
+    lockControls(true);
+    const apply = () => {
+      if (trainingNow) { refreshTimer = setTimeout(apply, 70); return; }
+      reset(); showToast(canTrain ? '市场参数已更新，模型已重置' : '模拟市场已更新');
+    };
+    refreshTimer = setTimeout(apply, 180);
+  }
 
   document.querySelectorAll('.segment').forEach((button) => button.addEventListener('click', () => {
     document.querySelectorAll('.segment').forEach((b) => { b.classList.remove('selected'); b.setAttribute('aria-pressed', 'false'); });
@@ -337,10 +386,14 @@
   window.addEventListener('resize', () => requestAnimationFrame(render));
 
   async function boot() {
-    updateSliders(); setRuleNote(); real = sampleMarket(256);
-    if (!window.tf) { generated = sampleMarket(256); render(); els.state.textContent = '可视化预览'; showToast('模型库加载失败；图表仍可用于查看模拟数据'); return; }
-    try { await window.tf.ready(); initModel(); generated = getGenerated(256); refreshDecisionSurface(); refreshGeneratorManifold(); render(); els.state.textContent = '模型就绪'; }
-    catch (err) { console.error(err); generated = sampleMarket(256); render(); els.state.textContent = '可视化预览'; showToast('模型初始化失败；请检查网络后刷新页面'); }
+    updateSliders(); setRuleNote(); lockControls(true);
+    if (window.tf) {
+      try { await window.tf.ready(); canTrain = true; }
+      catch (err) { console.error(err); }
+    }
+    clearTimeout(refreshTimer);
+    reset();
+    if (!canTrain) showToast('模型未加载，当前仅显示模拟市场');
   }
   boot();
 })();
