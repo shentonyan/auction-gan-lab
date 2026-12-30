@@ -61,6 +61,10 @@ for (const [cause, tf] of [
       assert.equal(get('fakeEfficiency').textContent, '—');
       const csv = await exportCsv();
       assert.match(csv, /# 样本状态,仅模拟市场/);
+      const lines = csv.split('\r\n');
+      assert.match(lines[0], /# 生成样本迭代,—$/);
+      assert.equal(lines[13], '');
+      assert.equal(lines[14], '来源,序号,估值,报价,折扣率');
       assert.match(csv, /# 平均成交价 · 生成,—/);
       assert.doesNotMatch(csv, /^generated,/m);
       const rows = csv.split('\r\n').filter(row => row.startsWith('market,'));

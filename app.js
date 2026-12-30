@@ -252,9 +252,10 @@
     const c = condition(), market = evaluate(real), fake = generated.length ? evaluate(generated) : null;
     const last = (arr) => (arr.length ? arr[arr.length - 1].toFixed(4) : '—');
     const rows = [
-      ['# BidLab 数据导出'], ['# 导出时间', new Date().toISOString()],
-      ['# 样本状态', !fake ? '仅模拟市场' : sampleEpoch ? '已训练' : '模型未训练'],
-      ['# 生成样本迭代', fake ? sampleEpoch : '—'],
+      // Keep existing metadata positions and the line-15 header for skiprows=14 readers.
+      ['# BidLab 数据导出', '# 样本状态', !fake ? '仅模拟市场' : sampleEpoch ? '已训练' : '模型未训练',
+       '# 生成样本迭代', fake ? sampleEpoch : '—'],
+      ['# 导出时间', new Date().toISOString()],
       ['# 拍卖机制', c.rule ? '第二价格' : '第一价格'], ['# 估值市场', marketLabels[els.market.value] || els.market.value],
       ['# 竞买人数', c.n], ['# 报价噪声', els.noise.value], ['# 训练迭代', epoch],
       ['# 判别器损失', last(lossesD)], ['# 生成器损失', last(lossesG)],
